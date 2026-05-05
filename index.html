@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clima Mundo</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary-yellow: #FFD700;
+            --vibrant-orange: #FF8C00;
+            --soft-orange: #FFA500;
+            --sky-blue: #87CEEB;
+            --deep-blue: #005A9C;
+            --white: #FFFFFF;
+            --text-dark: #333333;
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(135deg, var(--sky-blue), var(--primary-yellow));
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: var(--text-dark);
+            padding: 20px;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            width: 100%;
+            max-width: 450px;
+            padding: 2rem;
+            border-radius: 30px;
+            box-shadow: var(--shadow);
+            text-align: center;
+        }
+        header h1 { color: var(--vibrant-orange); font-size: 2rem; margin-bottom: 0.3rem; }
+        .subtitle { font-weight: 300; color: var(--deep-blue); margin-bottom: 1.5rem; font-size: 0.9rem; }
+        
+        .search-box { display: flex; gap: 8px; margin-bottom: 1rem; }
+        input { 
+            flex: 1; padding: 12px 15px; border: 2px solid var(--soft-orange); 
+            border-radius: 12px; outline: none; font-size: 1rem;
+        }
+        button { 
+            background: var(--vibrant-orange); color: white; border: none; 
+            padding: 12px 18px; border-radius: 12px; cursor: pointer; 
+            font-weight: bold; transition: 0.3s;
+        }
+        button:hover { background: #e67e00; }
+
+        .hint { font-size: 0.75rem; color: #666; margin-bottom: 1.5rem; }
+
+        .weather-card { 
+            background: var(--white); padding: 1.5rem; border-radius: 20px; 
+            border-bottom: 6px solid var(--primary-yellow);
+            transition: 0.3s;
+        }
+        .city-name { font-size: 1.2rem; font-weight: bold; color: var(--deep-blue); margin-bottom: 5px; }
+        .temp-container { font-size: 4.5rem; font-weight: 700; color: var(--vibrant-orange); line-height: 1; }
+        .unit { font-size: 1.8rem; vertical-align: top; }
+        
+        #description { font-size: 1.2rem; margin: 10px 0; }
+        .alert-box { margin-top: 10px; padding: 10px; border-radius: 10px; font-size: 0.9rem; font-weight: bold; }
+
+        .weather-details { 
+            display: grid; grid-template-columns: repeat(3, 1fr); 
+            gap: 10px; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #eee; 
+        }
+        .detail-item { display: flex; flex-direction: column; }
+        .label { font-size: 0.7rem; color: #888; text-transform: uppercase; }
+        .value { font-weight: bold; color: var(--deep-blue); }
+
+        footer { margin-top: 2rem; font-size: 0.75rem; color: #777; }
+        .loading { opacity: 0.5; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>☀️ Clima Mundo</h1>
+            <p class="subtitle">Agora encontrando todas as cidades!</p>
+        </header>
+
+        <main>
+            <div class="search-box">
+                <input type="text" id="cityInput" placeholder="Ex: Resende, São Pedro da Aldeia..." value="Resende, RJ">
+                <button id="searchBtn">Buscar</button>
+            </div>
+            <p class="hint">Dica: Se não achar, tente adicionar ", Brasil"</p>
+
+            <div id="weatherCard" class="weather-card">
+                <p id="displayName" class="city-name">Resende, RJ</p>
+                <div class="temp-container">
+                    <span id="temperature">--</span><span class="unit">°C</span>
+                </div>
+                <p id="description">Aguardando busca...</p>
+                
+                <div id="rain-alert" class="alert-box"></div>
+
+                <div class="weather-details">
+                    <div class="detail-item"><span class="label">Umidade</span><span id="humidity" class="value">--%</span></div>
+                    <div class="detail-item"><span class="label">Vento</span><span id="windSpeed" class="value">-- km/h</span></div>
+                    <div class="detail-item"><span class="label">Sensação</span><span id="feelsLike" class="value">--°C</span></div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Dados Precisos via Open-Meteo & Geocoding</p>
+        </footer>
+    </div>
+
+    <script>
+        const weatherCodes = {
+            0: "Céu totalmente limpo ☀️", 1: "Céu limpo 🌤️", 2: "Parcialmente nublado ⛅", 3: "Nublado ☁️",
+            45: "Nevoeiro 🌫️", 51: "Garoa leve 🌧️", 61: "Chuva leve 🌦️", 63: "Chuva moderada 🌧️",
+            65: "Chuva forte 🌧️", 80: "Pancadas de chuva 🌦️", 95: "Trovoada ⛈️"
+        };
+
+        async function searchCity() {
+            let cityName = document.getElementById('cityInput').value.trim();
+            if (!cityName) return;
+
+            const card = document.getElementById('weatherCard');
+            card.classList.add('loading');
+            document.getElementById('description').innerText = "Localizando...";
+
+            try {
+            
+                const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=5&language=pt&format=json`;
+                const geoRes = await fetch(geoUrl);
+                const geoData = await geoRes.json();
+
+                if (!geoData.results || geoData.results.length === 0) {
+                    
+                    const geoUrlRetry = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName + " Brasil")}&count=1&language=pt&format=json`;
+                    const geoResRetry = await fetch(geoUrlRetry);
+                    const geoDataRetry = await geoResRetry.json();
+                    
+                    if (!geoDataRetry.results) {
+                        alert("Cidade não encontrada! Tente o nome exato com ', RJ'.");
+                        return;
+                    }
+                    processResult(geoDataRetry.results[0]);
+                } else {
+                    
+                    const brResult = geoData.results.find(r => r.country_code === 'BR') || geoData.results[0];
+                    processResult(brResult);
+                }
+
+            } catch (error) {
+                console.error(error);
+                alert("Erro na conexão.");
+            } finally {
+                card.classList.remove('loading');
+            }
+        }
+
+        async function processResult(result) {
+            const { latitude, longitude, name, admin1, country } = result;
+            document.getElementById('displayName').innerText = `${name}, ${admin1 || country}`;
+
+            const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=precipitation_probability&timezone=auto`;
+            const weatherRes = await fetch(weatherUrl);
+            const weatherData = await weatherRes.json();
+
+            updateUI(weatherData);
+        }
+
+        function updateUI(data) {
+            document.getElementById('temperature').innerText = Math.round(data.current.temperature_2m);
+            document.getElementById('description').innerText = weatherCodes[data.current.weather_code] || "Céu Variável";
+            document.getElementById('humidity').innerText = data.current.relative_humidity_2m + "%";
+            document.getElementById('windSpeed').innerText = Math.round(data.current.wind_speed_10m) + " km/h";
+            document.getElementById('feelsLike').innerText = Math.round(data.current.apparent_temperature) + "°C";
+
+            const probChuva = data.hourly.precipitation_probability[0];
+            const alertBox = document.getElementById('rain-alert');
+            
+            if (probChuva > 50) {
+                alertBox.innerText = `⚠️ Possibilidade de chuva (${probChuva}%)`;
+                alertBox.style.background = "#fff0f0"; alertBox.style.color = "#d9534f";
+            } else {
+                alertBox.innerText = "✨ Condições favoráveis agora!";
+                alertBox.style.background = "#e6ffed"; alertBox.style.color = "#28a745";
+            }
+        }
+
+        document.getElementById('searchBtn').onclick = searchCity;
+        document.getElementById('cityInput').onkeypress = (e) => { if(e.key === 'Enter') searchCity(); };
+        
+       
+        window.onload = searchCity;
+    </script>
+</body>
+</html>
